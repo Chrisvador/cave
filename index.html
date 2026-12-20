@@ -220,6 +220,16 @@ h1,h2,h3{font-family:var(--f-head);font-weight:650;letter-spacing:-.01em;margin:
 .rv.prop.hcl .rv-t{cursor:default}
 .rp-avis{font-size:14px;color:var(--fg);margin-top:4px}
 .rv.arch{grid-template-columns:1fr auto;padding-left:12px}
+.hc-l{display:grid;gap:8px}
+.hcc{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--paper);border-radius:12px;padding:10px 12px;border-left:4px solid var(--cc);box-shadow:var(--shadow);margin-bottom:6px}
+.props .hcc{box-shadow:none;background:var(--bg)}
+.hcc-t{display:flex;flex-direction:column;gap:3px;min-width:0}
+.hcc-m{display:flex;gap:6px;flex-wrap:wrap}
+.hcc-t .why{color:var(--muted);font-size:14px}
+.hcc-b{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.hcc-b .btn{text-align:center}
+.hcc-b a.btn{color:var(--fg)}
+@media (max-width:480px){.hcc{grid-template-columns:1fr}.hcc-b{flex-direction:row}}
 .btn.sm{min-height:36px;padding:5px 12px;font-size:14px}
 .field.mn{grid-template-columns:96px 1fr;align-items:center;gap:10px}
 .field.mn>span{font-size:14px}

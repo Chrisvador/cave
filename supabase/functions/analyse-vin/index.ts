@@ -116,7 +116,14 @@ async function accords(key: string, a: Accords) {
             score: { type: "integer", minimum: 1, maximum: 5 },
           }, required: ["id", "raison", "score"] },
         },
-        a_acheter: { type: ["string", "null"], description: "Si aucun vin de la cave ne convient très bien : le type de vin idéal à acheter, sinon null" },
+        hors_cave: { type: "array", minItems: 2, maxItems: 3, description: "Vins à découvrir hors de la cave, qui s'accordent idéalement avec ce plat",
+          items: { type: "object", properties: {
+                vin: { type: "string", description: "Vin précis : producteur + cuvée + appellation (ex. « Domaine Weinbach, Riesling Schlossberg Grand Cru »)" },
+                couleur: { type: "string", enum: ["rouge", "blanc", "rose", "effervescent", "liquoreux"] },
+                raison: { type: "string", description: "Pourquoi l'accord fonctionne, une phrase" },
+                prix: { type: ["string", "null"], description: "Fourchette de prix indicative à la bouteille en euros (ex. « 15-25 € »)" },
+                gamme: { type: "string", enum: ["abordable", "plaisir", "prestige"] },
+              }, required: ["vin", "raison", "gamme"] } },
         conseil: { type: ["string", "null"], description: "Conseil de service éventuel (température, carafe), court" },
       },
       required: ["plat", "suggestions"],
@@ -130,14 +137,14 @@ ${vins.map((v) => JSON.stringify(v)).join("\n") || "(cave vide)"}
 
 Choisis jusqu'à 5 vins de CETTE cave qui s'accordent le mieux, du meilleur au moins bon, avec un score de 1 à 5. N'inclus que des accords réellement pertinents (score ≥ 3), utilise les id exacts.
 À accord égal, privilégie les bouteilles à boire en priorité (garde qui se termine).
-Si aucun vin de la cave n'atteint 4/5 (ou si la cave n'a rien qui convienne), indique dans a_acheter un ou deux vins précis à acheter : appellation, style, si possible un producteur réputé et une fourchette de prix (ex. « un Riesling sec d'Alsace, par ex. Trimbach, 15-20 € »).
+Propose TOUJOURS aussi, dans hors_cave, 2 à 3 vins précis à découvrir hors de la cave (même si la cave a de bons accords), qui s'accorderaient idéalement : de préférence une bouteille abordable (moins de 20 €), une « plaisir » (20-50 €) et, si cela a du sens, une de prestige. Choisis des producteurs réels, réputés et faciles à trouver en France ; varie les régions ; n'invente aucun producteur ni aucune cuvée.
 Réponds en français, de façon concise, via l'outil accords.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: Deno.env.get("ANTHROPIC_MODEL_ACCORDS") || Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5",
-      max_tokens: 1200,
+      max_tokens: 2000,
       tools: [tool],
       tool_choice: { type: "tool", name: "accords" },
       messages: [{ role: "user", content: prompt }],
@@ -265,12 +272,14 @@ async function repas(key: string, r: Repas) {
               raison: { type: "string", description: "Pourquoi, en une phrase" },
               score: { type: "integer", minimum: 1, maximum: 5 },
             }, required: ["id", "raison", "score"] } },
-            hors_cave: { type: "array", maxItems: 2, description: "Vins à acheter (hors cave), seulement si aucun vin de la cave n'atteint 4/5 pour ce moment ; sinon tableau vide",
+            hors_cave: { type: "array", maxItems: 2, description: "1 ou 2 vins à découvrir hors de la cave pour ce moment",
               items: { type: "object", properties: {
-                vin: { type: "string", description: "Vin précis à acheter : appellation, style, et si possible un producteur réputé et accessible (ex. « Riesling Grand Cru Schoenenbourg, domaine Dopff au Moulin »)" },
-                raison: { type: "string", description: "Pourquoi, en une phrase" },
-                prix: { type: ["string", "null"], description: "Fourchette de prix indicative en euros (ex. « 15-25 € »)" },
-              }, required: ["vin", "raison"] } },
+                vin: { type: "string", description: "Vin précis : producteur + cuvée + appellation (ex. « Domaine Weinbach, Riesling Schlossberg Grand Cru »)" },
+                couleur: { type: "string", enum: ["rouge", "blanc", "rose", "effervescent", "liquoreux"] },
+                raison: { type: "string", description: "Pourquoi l'accord fonctionne, une phrase" },
+                prix: { type: ["string", "null"], description: "Fourchette de prix indicative à la bouteille en euros (ex. « 15-25 € »)" },
+                gamme: { type: "string", enum: ["abordable", "plaisir", "prestige"] },
+              }, required: ["vin", "raison", "gamme"] } },
           }, required: ["moment", "vins"] },
         },
         conseil: { type: ["string", "null"], description: "Conseil général court sur l'enchaînement des vins ou le service" },
@@ -287,9 +296,9 @@ ${vins.map((v) => JSON.stringify(v)).join("\n") || "(cave vide)"}
 Ne propose des vins QUE pour les moments listés ci-dessus (n'en ajoute aucun autre, même si le repas en comporte sans doute). Pour chacun, propose 1 à 3 vins de CETTE cave, le meilleur en premier, avec un score de 1 à 5 (n'inclus que des accords pertinents, score ≥ 3).
 Pense à la progression du repas (du plus léger au plus puissant, blancs avant rouges, effervescent bienvenu à l'apéritif) et évite de proposer le même vin à deux moments sauf si c'est vraiment le meilleur choix.
 Ne propose pas un vin dont "dispo" vaut 0.
-Si, pour un moment, aucun vin de la cave n'atteint 4/5 (ou s'il n'y en a aucun), propose aussi dans hors_cave 1 ou 2 vins précis à acheter, qui s'accorderaient vraiment bien.
+Pour chaque moment, propose TOUJOURS aussi dans hors_cave 1 ou 2 vins précis à découvrir hors de la cave (producteurs réels, réputés, faciles à trouver en France ; n'invente rien), avec une fourchette de prix ; si la cave n'a rien de bon pour ce moment, c'est là que tu mets le vin idéal.
 Réponds en français, de façon concise, via l'outil repas.`;
-  const out = await claudeOutil(key, prompt, tool, 2000, Deno.env.get("ANTHROPIC_MODEL_ACCORDS")) as { error?: string; propositions?: { moment?: string; vins?: { id: string }[] }[] };
+  const out = await claudeOutil(key, prompt, tool, 3000, Deno.env.get("ANTHROPIC_MODEL_ACCORDS")) as { error?: string; propositions?: { moment?: string; vins?: { id: string }[] }[] };
   if (out.error) return json(out);
   const ids = new Set(vins.map((v) => v.id));
   const listes = new Set(moments.map(([m]) => m));

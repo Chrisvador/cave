@@ -252,6 +252,26 @@ function renderVin(keepScroll) {
   $('sheet').querySelectorAll('[data-delm]').forEach(b => b.onclick = () => delMouv(M.find(m => m.id === b.dataset.delm)));
 }
 
+/* ---------- vins à découvrir hors cave ---------- */
+const GAMME = { abordable: 'Abordable', plaisir: 'Plaisir', prestige: 'Prestige' };
+const surListe = libelle => AC.some(a => !a.fait && a.libelle === libelle);
+const lienTrouver = vin => `https://www.wine-searcher.com/find/${encodeURIComponent(vin.replace(/[«»"]/g, '').trim())}/1/france`;
+function hcCarte(h, data) {
+  return `<div class="hcc" style="--cc:var(--c-${h.couleur || 'rouge'})">
+    <div class="hcc-t"><b>${esc(h.vin)}</b>
+      <span class="hcc-m">${h.gamme ? `<span class="tag">${GAMME[h.gamme] || esc(h.gamme)}</span>` : ''}${h.prix ? `<span class="tag">${esc(h.prix)}</span>` : ''}</span>
+      <span class="why">${esc(h.raison)}</span></div>
+    <div class="hcc-b"><a class="btn sm" href="${lienTrouver(h.vin)}" target="_blank" rel="noopener">Où le trouver</a>
+      <button class="btn sm${surListe(h.vin) ? '' : ' pri'}" ${data}>${surListe(h.vin) ? '✓ Sur la liste' : 'À acheter'}</button></div>
+  </div>`;
+}
+async function ajouterAchat(libelle, note) {
+  if (surListe(libelle)) return false;
+  const res = await sb.from('cave_achats').insert({ foyer_id: foyer.id, libelle, quantite: 1, note }).select().single();
+  if (res.error) { fail(res.error); return false; }
+  AC = [res.data, ...AC]; saveCache(); render(); toast('Ajouté à la liste d\'achats (Gestion)'); return true;
+}
+
 /* ---------- accords mets-vins ---------- */
 let acc = null, accBusy = false;
 const EXEMPLES = ['Choucroute de poisson', 'Côte de bœuf au barbecue', 'Plateau de fromages', 'Poulet aux morilles', 'Sushis', 'Tarte aux pommes'];
@@ -275,13 +295,18 @@ function renderAcc() {
     <div class="acc-res" id="accR">${accBusy ? '<div class="wait">Le sommelier parcourt la cave…</div>' : acc && acc.err ? `<p class="err">${esc(acc.err)}</p>` : acc && acc.res ? `
       ${sug.map(s => sugCard(s)).join('')}
       ${!sug.length ? '<div class="empty">Aucune bouteille de la cave ne s\'accorde vraiment avec ce plat.</div>' : ''}
-      ${acc.res.a_acheter ? `<div class="note-acc"><b>Idéal à acheter :</b> ${esc(acc.res.a_acheter)}</div>` : ''}
+      ${(acc.res.hors_cave || []).length ? `<h2 class="group">À découvrir hors de votre cave</h2><div class="hc-l">${acc.res.hors_cave.map((h, i) => hcCarte(h, `data-ahc="${i}"`)).join('')}</div>`
+        : acc.res.a_acheter ? `<div class="note-acc"><b>Idéal à acheter :</b> ${esc(acc.res.a_acheter)}</div>` : ''}
       ${acc.res.conseil ? `<div class="note-acc"><b>Service :</b> ${esc(acc.res.conseil)}</div>` : ''}` : ''}</div>`;
   el.querySelectorAll('[data-am]').forEach(b => b.onclick = () => { accMode = b.dataset.am; renderAcc(); });
   el.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { $('accT').value = b.dataset.ex; $('accX').hidden = false; $('accT').focus(); });
   $('accT').oninput = () => { $('accX').hidden = !$('accT').value; };
   $('accX').onclick = () => { if (accBusy) return; acc = null; renderAcc(); $('accT').focus(); };
   el.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => openVin(b.dataset.voir));
+  el.querySelectorAll('[data-ahc]').forEach(b => b.onclick = async () => {
+    const h = acc.res.hors_cave[+b.dataset.ahc], plat = ((acc.res && acc.res.plat) || acc.plat).split('\n')[0].slice(0, 80);
+    if (await ajouterAchat(h.vin, `Pour : ${plat}${h.prix ? ' · ' + h.prix : ''}`)) renderAcc();
+  });
   el.querySelectorAll('[data-boire]').forEach(b => b.onclick = () => {
     const v = V.find(x => x.id === b.dataset.boire), plat = (acc.res && acc.res.plat) || acc.plat;
     mouvForm(v, -1, `Avec : ${plat.split('\n')[0].slice(0, 120)}`, closeSheet);
@@ -780,9 +805,7 @@ function openRepas(id) {
         ${plat ? `<p class="mom-p">${esc(plat)}</p>` : ''}
         ${xs.map(ligne).join('')}
         ${props.length ? `<div class="props"><div class="props-h">${xs.length ? 'Autres suggestions' : 'Suggestions'}</div>${props.map(p => propLigne(p, k)).join('')}</div>` : ''}
-        ${pr && !xs.length && (pr.hors_cave || []).length ? `<div class="props hc"><div class="props-h">À acheter : pas d'accord idéal dans la cave</div>${pr.hors_cave.map((h, i) => `<div class="rv prop hcl">
-            <div class="rv-t"><b>${esc(h.vin)}</b><span class="why">${esc(h.raison)}${h.prix ? ` · <b>${esc(h.prix)}</b>` : ''}</span></div>
-            <button class="btn sm" data-hc="${k}|${i}">${AC.some(a => !a.fait && a.libelle === h.vin) ? '✓ Sur la liste' : 'À acheter'}</button></div>`).join('')}</div>`
+        ${pr && !xs.length && (pr.hors_cave || []).length ? `<div class="props hc"><div class="props-h">${props.length ? 'À découvrir hors de votre cave' : 'À acheter : pas d\'accord idéal dans la cave'}</div>${pr.hors_cave.map((h, i) => hcCarte(h, `data-hc="${k}|${i}"`)).join('')}</div>`
           : pr && pr.a_acheter && !xs.length ? `<div class="note-acc"><b>Idéal à acheter :</b> ${esc(pr.a_acheter)}</div>` : ''}
         ${!xs.length && !props.length && !(pr && (pr.a_acheter || (pr.hors_cave || []).length)) ? `<p class="mom-v">${r.servi ? '—' : 'Aucun vin'}</p>` : ''}</section>`; }).join('')}
     ${r.servi ? '' : `<div class="foot" style="margin-top:18px">${r.date < today() ? '<button class="btn" id="rpArch">Archiver sans sortir les bouteilles</button>' : ''}<span class="spacer"></span><button class="btn pri" id="rpServir"${n ? '' : ' disabled'}>${I_GLASS}Repas servi : sortir les bouteilles</button></div>`}
